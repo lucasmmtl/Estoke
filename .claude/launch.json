@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd estoke-api && node node_modules/tsx/dist/cli.mjs src/shared/server.ts"],
+      "port": 8085
+    },
+    {
+      "name": "mobile-web",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd estoke-mobile && npx expo start --web --port 8082"],
+      "port": 8082
+    }
+  ]
+}
