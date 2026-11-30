@@ -1,6 +1,13 @@
 import { Tabs } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import type { ColorValue } from "react-native";
 import { cores } from "../../src/theme";
+
+// A partir do React Native 0.88 o tipo ColorValue tambem aceita number e null,
+// enquanto os icones do @expo/vector-icons aceitam apenas string,
+// OpaqueColorValue ou undefined. Este helper faz a ponte entre os dois.
+const corIcone = (cor: ColorValue) =>
+  typeof cor === "number" ? undefined : cor ?? undefined;
 
 export default function Abas() {
   return (
@@ -27,7 +34,7 @@ export default function Abas() {
             <Ionicons
               name={focused ? "home" : "home-outline"}
               size={22}
-              color={color}
+              color={corIcone(color)}
             />
           ),
         }}
@@ -40,7 +47,7 @@ export default function Abas() {
             <MaterialCommunityIcons
               name="package-variant"
               size={22}
-              color={color}
+              color={corIcone(color)}
             />
           ),
         }}
@@ -50,7 +57,11 @@ export default function Abas() {
         options={{
           title: "Notas",
           tabBarIcon: ({ color }) => (
-            <Ionicons name="document-text-outline" size={22} color={color} />
+            <Ionicons
+              name="document-text-outline"
+              size={22}
+              color={corIcone(color)}
+            />
           ),
         }}
       />
@@ -59,7 +70,7 @@ export default function Abas() {
         options={{
           title: "Mais",
           tabBarIcon: ({ color }) => (
-            <Ionicons name="menu" size={24} color={color} />
+            <Ionicons name="menu" size={24} color={corIcone(color)} />
           ),
         }}
       />

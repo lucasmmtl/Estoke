@@ -43,5 +43,9 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
-  }
+  },
+
+  // O build publica só a API. A pasta scripts/ (demonstrações) roda por tsx
+  // e fica de fora do dist.
+  "include": ["src"]
 }

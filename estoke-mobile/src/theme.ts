@@ -14,6 +14,7 @@ export const cores = {
   ambar: "#C87C12",
   ambarSuave: "#FBEEDC",
   vermelho: "#D64545",
+  vermelhoSuave: "#FBE8E8",
 };
 
 export const espaco = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };

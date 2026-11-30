@@ -1,0 +1,92 @@
+name: estoke
+
+services:
+  # ---------------------------------------------------------------
+  # Banco de dados - substitui o PostgreSQL gerenciado do Supabase
+  # ---------------------------------------------------------------
+  db:
+    image: postgres:17-alpine
+    container_name: estoke-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-estoke}
+      POSTGRES_USER: ${DB_USER:-estoke}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env (copie o .env.example)}
+      TZ: America/Sao_Paulo
+      PGTZ: America/Sao_Paulo
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - estoke-pgdata:/var/lib/postgresql/data
+      # DDL aplicado apenas na primeira subida do volume
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        ["CMD-SHELL", "pg_isready -U ${DB_USER:-estoke} -d ${DB_NAME:-estoke}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # ---------------------------------------------------------------
+  # API em container - opcional: docker compose --profile app up -d
+  # Em desenvolvimento o normal é subir só o db e rodar `pnpm dev`.
+  # ---------------------------------------------------------------
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+    image: estoke-api:local
+    container_name: estoke-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: ${SERVER_PORT:-8085}
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-estoke}
+      DB_USER: ${DB_USER:-estoke}
+      DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+      DB_SSL: "false"
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env (mínimo 16 caracteres)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
+    ports:
+      - "${SERVER_PORT:-8085}:${SERVER_PORT:-8085}"
+
+  # ---------------------------------------------------------------
+  # Cliente web do banco - docker compose --profile tools up -d
+  # ---------------------------------------------------------------
+  adminer:
+    profiles: ["tools"]
+    image: adminer:latest
+    container_name: estoke-adminer
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    ports:
+      - "${ADMINER_PORT:-8080}:8080"
+
+  # ---------------------------------------------------------------
+  # S3 Ninja - dublê local do Cloudflare R2 para a demo (pnpm demo:up)
+  # Fala a mesma API S3, então o script roda sem conta na Cloudflare.
+  # API:      http://localhost:9000/s3
+  # Navegador: http://localhost:9000/ui
+  # ---------------------------------------------------------------
+  s3:
+    profiles: ["demo"]
+    image: scireum/s3-ninja:latest
+    container_name: estoke-s3
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    volumes:
+      - estoke-s3:/home/sirius/data
+
+volumes:
+  estoke-pgdata:
+  estoke-s3:

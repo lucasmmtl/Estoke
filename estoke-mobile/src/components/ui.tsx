@@ -139,6 +139,21 @@ export function Etiqueta({
   );
 }
 
+/**
+ * A mensagem de erro de uma tela. Recebe o texto direto do estado, e some
+ * sozinha quando não há erro — a tela não precisa decidir isso.
+ */
+export function Erro({ texto }: { texto: string | null }) {
+  if (!texto) return null;
+
+  return (
+    <View style={e.erro}>
+      <Ionicons name="alert-circle" size={18} color={cores.vermelho} />
+      <Text style={e.erroTexto}>{texto}</Text>
+    </View>
+  );
+}
+
 export function Carregando() {
   return (
     <View style={e.carregando}>
@@ -148,6 +163,16 @@ export function Carregando() {
 }
 
 const e = StyleSheet.create({
+  erro: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: espaco.sm,
+    backgroundColor: cores.vermelhoSuave,
+    borderRadius: raio.md,
+    padding: espaco.md,
+    marginBottom: espaco.md,
+  },
+  erroTexto: { flex: 1, fontSize: 13, color: cores.vermelho, lineHeight: 18 },
   cartao: {
     backgroundColor: cores.cartao,
     borderRadius: raio.lg,

@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useDados } from "../../src/useDados";
 import {
   BotaoTopo,
@@ -79,12 +79,7 @@ export default function Notas() {
             const entrada = item.tipo === "ENTRADA";
 
             return (
-              <Pressable
-                style={e.linha}
-                onPress={() => router.push(`/nota?id=${item.id}`)}
-                accessibilityRole="button"
-                accessibilityLabel={`Editar nota ${item.numero}, série ${item.serie}`}
-              >
+              <View style={e.linha}>
                 <View
                   style={[
                     e.icone,
@@ -113,8 +108,7 @@ export default function Notas() {
                     fundo={entrada ? cores.verdeSuave : cores.ambarSuave}
                   />
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={cores.textoSuave} />
-              </Pressable>
+              </View>
             );
           }}
         />

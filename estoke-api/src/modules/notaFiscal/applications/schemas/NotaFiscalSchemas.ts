@@ -1,4 +1,5 @@
 import z from "zod";
+import type { ArquivoGuardado } from "../../domain/services/IArmazenamentoNotas.js";
 
 export const TipoNotaFiscalSchema = z.enum(["ENTRADA", "SAIDA"]);
 
@@ -16,6 +17,18 @@ const dataEmissao = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Data de emissão deve estar no formato AAAA-MM-DD!");
 
+/**
+ * Chave do PDF devolvida pela análise. Aceita só o formato que a própria API
+ * gera — assim ninguém aponta o cadastro para um objeto qualquer do bucket.
+ */
+const arquivoChave = z
+  .string()
+  .trim()
+  .regex(
+    /^pendentes\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/,
+    "Chave do arquivo inválida — use a que veio da análise do PDF.",
+  );
+
 export const PostNotaFiscalSchema = z.object({
   numero,
   serie,
@@ -24,6 +37,7 @@ export const PostNotaFiscalSchema = z.object({
   cnpj,
   valorTotal,
   dataEmissao,
+  arquivoChave: arquivoChave.optional(),
   criadoPor: z.number().optional(),
 });
 
@@ -53,6 +67,15 @@ export const SoftDeleteNotaFiscalSchema = z.object({
 });
 
 export type CreateNotaFiscalDTO = z.infer<typeof PostNotaFiscalSchema>;
+
+/**
+ * O que chega no repositório: os campos do formulário mais o arquivo já
+ * guardado no bucket (quando houve PDF). O caso de uso resolve o arquivo antes,
+ * porque só ele sabe conversar com o armazenamento.
+ */
+export type CreateNotaFiscalParams = CreateNotaFiscalDTO & {
+  arquivo?: ArquivoGuardado;
+};
 export type GetNotaFiscalDTO = z.infer<typeof GetNotaFiscalSchema>;
 export type IdNotaFiscalDTO = z.infer<typeof IdNotaFiscalSchema>;
 export type PutNotaFiscalDTO = z.infer<typeof PutNotaFiscalSchema>;

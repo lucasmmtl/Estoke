@@ -1,8 +1,11 @@
-﻿import { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { api } from "../src/api";
-import { Botao, Campo, Carregando } from "../src/components/ui";
+import { api, type AnaliseNota } from "../src/api";
+import { camposDaAnalise } from "../src/analiseNota";
+import { escolherPdf } from "../src/escolherPdf";
+import { Botao, Campo, Erro } from "../src/components/ui";
+import { moeda } from "../src/format";
 import { cores, espaco, raio } from "../src/theme";
 
 function hoje(): string {
@@ -11,8 +14,7 @@ function hoje(): string {
 
 export default function Nota() {
   const router = useRouter();
-  const parametros = useLocalSearchParams<{ tipo?: string; id?: string }>();
-  const idNota = parametros.id ? Number(parametros.id) : null;
+  const parametros = useLocalSearchParams<{ tipo?: string }>();
 
   const [tipo, setTipo] = useState<"ENTRADA" | "SAIDA">(
     parametros.tipo === "SAIDA" ? "SAIDA" : "ENTRADA",
@@ -25,41 +27,55 @@ export default function Nota() {
   const [dataEmissao, setDataEmissao] = useState(hoje());
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const [excluindo, setExcluindo] = useState(false);
-  const [carregando, setCarregando] = useState(idNota !== null);
 
-  useEffect(() => {
-    if (idNota === null) return;
+  const [lendo, setLendo] = useState(false);
+  const [analise, setAnalise] = useState<AnaliseNota | null>(null);
 
-    let ativo = true;
-    async function carregarNota() {
-      try {
-        const notas = await api.notas();
-        const nota = notas.find((item) => item.id === idNota);
-        if (!nota) {
-          if (ativo) setErro("Nota fiscal não encontrada.");
-          return;
-        }
-        if (!ativo) return;
-        setNumero(nota.numero);
-        setSerie(nota.serie);
-        setTipo(nota.tipo);
-        setFornecedor(nota.fornecedor);
-        setCnpj(nota.cnpj.replace(/\D/g, ""));
-        setValorTotal(String(nota.valor_total));
-        setDataEmissao(nota.data_emissao);
-      } catch (problema) {
-        if (ativo) setErro((problema as Error).message);
-      } finally {
-        if (ativo) setCarregando(false);
-      }
+  /**
+   * Escolhe um DANFE em PDF, manda para a API e preenche o formulário com o
+   * que foi lido. Nada é cadastrado aqui: quem confere e confirma é o usuário.
+   */
+  async function lerPdf() {
+    setErro(null);
+    setLendo(true);
+
+    try {
+      const arquivo = await escolherPdf();
+
+      // desistiu de escolher: nada a fazer, nem erro a mostrar
+      if (!arquivo) return;
+
+      const resultado = await api.analisarNota(arquivo);
+
+      setAnalise(resultado);
+      preencherCom(resultado);
+    } catch (problema) {
+      setAnalise(null);
+      setErro((problema as Error).message);
+    } finally {
+      setLendo(false);
     }
+  }
 
-    carregarNota();
-    return () => {
-      ativo = false;
-    };
-  }, [idNota]);
+  function preencherCom(resultado: AnaliseNota) {
+    const campos = camposDaAnalise(resultado, {
+      tipo,
+      numero,
+      serie,
+      fornecedor,
+      cnpj,
+      valorTotal,
+      dataEmissao,
+    });
+
+    setTipo(campos.tipo);
+    setNumero(campos.numero);
+    setSerie(campos.serie);
+    setFornecedor(campos.fornecedor);
+    setCnpj(campos.cnpj);
+    setValorTotal(campos.valorTotal);
+    setDataEmissao(campos.dataEmissao);
+  }
 
   async function salvar() {
     const somenteDigitos = cnpj.replace(/\D/g, "");
@@ -78,7 +94,7 @@ export default function Nota() {
     setEnviando(true);
 
     try {
-      const corpo = {
+      await api.criarNota({
         numero: numero.trim(),
         serie: serie.trim(),
         tipo,
@@ -86,10 +102,9 @@ export default function Nota() {
         cnpj: somenteDigitos,
         valorTotal: valorNumero,
         dataEmissao,
-      };
-
-      if (idNota !== null) await api.editarNota(idNota, corpo);
-      else await api.criarNota(corpo);
+        // veio de um PDF lido: a nota fica com o documento original anexado
+        ...(analise?.anexo ? { arquivoChave: analise.anexo.chave } : {}),
+      });
 
       router.back();
     } catch (problema) {
@@ -99,34 +114,60 @@ export default function Nota() {
     }
   }
 
-  function excluir() {
-    if (idNota === null) return;
-
-    Alert.alert("Excluir nota fiscal", `Remover a nota ${numero}/${serie}?`, [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Excluir",
-        style: "destructive",
-        onPress: async () => {
-          setErro(null);
-          setExcluindo(true);
-          try {
-            await api.excluirNota(idNota);
-            router.back();
-          } catch (problema) {
-            setErro((problema as Error).message);
-          } finally {
-            setExcluindo(false);
-          }
-        },
-      },
-    ]);
-  }
-
-  if (carregando) return <Carregando />;
+  const itens = analise?.nota.itens ?? [];
 
   return (
     <ScrollView style={e.tela} contentContainerStyle={e.conteudo}>
+      <View style={e.leitura}>
+        <Text style={e.leituraTitulo}>Preencher pelo PDF</Text>
+        <Text style={e.leituraTexto}>
+          Escolha o DANFE em PDF e os campos abaixo são preenchidos com o que
+          for lido. Confira tudo antes de cadastrar.
+        </Text>
+        <Botao
+          titulo={analise ? "Ler outro PDF" : "Ler PDF da nota"}
+          variante="contorno"
+          aoTocar={lerPdf}
+          carregando={lendo}
+        />
+      </View>
+
+      {analise ? (
+        <View style={e.resultado}>
+          <Text style={e.resultadoArquivo} numberOfLines={1}>
+            {analise.arquivo}
+          </Text>
+
+          {itens.length > 0 ? (
+            <>
+              <Text style={e.resultadoTitulo}>
+                {itens.length} {itens.length === 1 ? "item lido" : "itens lidos"}
+              </Text>
+              {itens.map((item, indice) => (
+                <View key={`${item.codigo}-${indice}`} style={e.item}>
+                  <Text style={e.itemDescricao} numberOfLines={1}>
+                    {item.descricao}
+                  </Text>
+                  <Text style={e.itemDetalhe}>
+                    {item.quantidade} {item.unidade} · {moeda(item.valorTotal)}
+                  </Text>
+                </View>
+              ))}
+              <Text style={e.resultadoNota}>
+                Os itens são só para conferência — o cadastro guarda os dados da
+                nota.
+              </Text>
+            </>
+          ) : null}
+
+          {analise.avisos.map((aviso) => (
+            <View key={aviso.campo} style={e.aviso}>
+              <Text style={e.avisoTexto}>{aviso.message}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
       <Text style={e.rotulo}>TIPO</Text>
       <View style={e.tipos}>
         {(["ENTRADA", "SAIDA"] as const).map((opcao) => {
@@ -173,7 +214,7 @@ export default function Nota() {
         onChangeText={setCnpj}
         placeholder="apenas números"
         keyboardType="number-pad"
-        maxLength={14}
+        maxLength={18}
       />
       <Campo
         rotulo="Valor total (R$)"
@@ -189,25 +230,9 @@ export default function Nota() {
         placeholder="AAAA-MM-DD"
       />
 
-      {erro ? <Text style={e.erro}>{erro}</Text> : null}
+      <Erro texto={erro} />
 
-      <Botao
-        titulo={idNota !== null ? "Salvar alterações" : "Cadastrar nota"}
-        aoTocar={salvar}
-        carregando={enviando}
-        desabilitado={excluindo}
-      />
-      {idNota !== null ? (
-        <View style={{ marginTop: espaco.md }}>
-          <Botao
-            titulo="Excluir nota fiscal"
-            aoTocar={excluir}
-            variante="perigo"
-            carregando={excluindo}
-            desabilitado={enviando}
-          />
-        </View>
-      ) : null}
+      <Botao titulo="Cadastrar nota" aoTocar={salvar} carregando={enviando} />
     </ScrollView>
   );
 }
@@ -215,6 +240,68 @@ export default function Nota() {
 const e = StyleSheet.create({
   tela: { flex: 1, backgroundColor: cores.fundo },
   conteudo: { padding: espaco.lg },
+  leitura: {
+    backgroundColor: cores.primariaSuave,
+    borderRadius: raio.md,
+    padding: espaco.lg,
+    marginBottom: espaco.lg,
+  },
+  leituraTitulo: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: cores.texto,
+    marginBottom: espaco.xs,
+  },
+  leituraTexto: {
+    fontSize: 13,
+    color: cores.textoSuave,
+    lineHeight: 18,
+    marginBottom: espaco.md,
+  },
+  resultado: {
+    backgroundColor: cores.cartao,
+    borderRadius: raio.md,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    padding: espaco.lg,
+    marginBottom: espaco.lg,
+  },
+  resultadoArquivo: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: cores.textoSuave,
+    marginBottom: espaco.sm,
+  },
+  resultadoTitulo: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: cores.texto,
+    marginBottom: espaco.sm,
+  },
+  item: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: espaco.sm,
+    paddingVertical: espaco.xs,
+    borderTopWidth: 1,
+    borderTopColor: cores.borda,
+  },
+  itemDescricao: { flex: 1, fontSize: 12, color: cores.texto },
+  itemDetalhe: { fontSize: 12, fontWeight: "600", color: cores.textoSuave },
+  resultadoNota: {
+    fontSize: 11,
+    color: cores.textoSuave,
+    marginTop: espaco.sm,
+    fontStyle: "italic",
+  },
+  aviso: {
+    backgroundColor: cores.ambarSuave,
+    borderRadius: raio.sm,
+    padding: espaco.md,
+    marginTop: espaco.sm,
+  },
+  avisoTexto: { fontSize: 12, color: cores.ambar, lineHeight: 17 },
   rotulo: {
     fontSize: 12,
     fontWeight: "700",
@@ -238,10 +325,4 @@ const e = StyleSheet.create({
   tipoTexto: { fontSize: 14, fontWeight: "600", color: cores.textoSuave },
   tipoTextoAtivo: { color: "#FFF" },
   dupla: { flexDirection: "row", gap: espaco.md },
-  erro: {
-    fontSize: 13,
-    color: cores.vermelho,
-    marginBottom: espaco.md,
-    textAlign: "center",
-  },
 });

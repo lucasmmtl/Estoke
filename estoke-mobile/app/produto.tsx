@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { api } from "../src/api";
-import { Botao, Campo, Carregando } from "../src/components/ui";
+import { Botao, Campo, Carregando, Erro } from "../src/components/ui";
 import { cores, espaco } from "../src/theme";
 
 export default function Produto() {
@@ -119,7 +119,7 @@ export default function Produto() {
         keyboardType="decimal-pad"
       />
 
-      {erro ? <Text style={e.erro}>{erro}</Text> : null}
+      <Erro texto={erro} />
 
       <Botao
         titulo={editando ? "Salvar alterações" : "Adicionar ao estoque"}
@@ -139,10 +139,4 @@ export default function Produto() {
 const e = StyleSheet.create({
   tela: { flex: 1, backgroundColor: cores.fundo },
   conteudo: { padding: espaco.lg },
-  erro: {
-    fontSize: 13,
-    color: cores.vermelho,
-    marginBottom: espaco.md,
-    textAlign: "center",
-  },
 });

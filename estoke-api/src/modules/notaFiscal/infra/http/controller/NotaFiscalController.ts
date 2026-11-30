@@ -13,11 +13,43 @@ import { GetNotaFiscalUseCase } from "../../../applications/useCases/GetNotaFisc
 import { GetNotaFiscalLogUseCase } from "../../../applications/useCases/GetNotaFiscalLogUseCase.js";
 import { UpdateNotaFiscalUseCase } from "../../../applications/useCases/UpdateNotaFiscalUseCase.js";
 import { SoftDeleteNotaFiscalUseCase } from "../../../applications/useCases/SoftDeleteNotaFiscalUseCase.js";
+import { AnalisarNotaFiscalUseCase } from "../../../applications/useCases/AnalisarNotaFiscalUseCase.js";
+import { GerarLinkNotaFiscalUseCase } from "../../../applications/useCases/GerarLinkNotaFiscalUseCase.js";
 
 export class NotaFiscalController {
+  async notaFiscalAnalise(req: Request, res: Response): Promise<Response> {
+    const arquivo = req.file;
+
+    if (!arquivo) {
+      return res
+        .status(400)
+        .json({ message: "Envie o PDF da nota no campo 'arquivo'." });
+    }
+
+    const analisarNotaFiscalUseCase = container.resolve(
+      AnalisarNotaFiscalUseCase,
+    );
+
+    const data = await analisarNotaFiscalUseCase.execute({
+      nomeArquivo: arquivo.originalname,
+      tipoConteudo: arquivo.mimetype,
+      conteudo: arquivo.buffer,
+    });
+
+    return res.json(data);
+  }
+
   async notaFiscalCadastro(req: Request, res: Response): Promise<Response> {
-    const { numero, serie, tipo, fornecedor, cnpj, valorTotal, dataEmissao } =
-      PostNotaFiscalSchema.parse(req.body);
+    const {
+      numero,
+      serie,
+      tipo,
+      fornecedor,
+      cnpj,
+      valorTotal,
+      dataEmissao,
+      arquivoChave,
+    } = PostNotaFiscalSchema.parse(req.body);
 
     const createNotaFiscalUseCase = container.resolve(CreateNotaFiscalUseCase);
 
@@ -31,8 +63,21 @@ export class NotaFiscalController {
       cnpj,
       valorTotal,
       dataEmissao,
+      ...(arquivoChave ? { arquivoChave } : {}),
       criadoPor,
     });
+
+    return res.json(data);
+  }
+
+  async notaFiscalArquivo(req: Request, res: Response): Promise<Response> {
+    const { idNotaFiscal } = IdNotaFiscalSchema.parse(req.params);
+
+    const gerarLinkNotaFiscalUseCase = container.resolve(
+      GerarLinkNotaFiscalUseCase,
+    );
+
+    const data = await gerarLinkNotaFiscalUseCase.execute(idNotaFiscal);
 
     return res.json(data);
   }

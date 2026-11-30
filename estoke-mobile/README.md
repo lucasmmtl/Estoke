@@ -16,12 +16,24 @@ Depois leia o QR Code com o app Expo Go, ou use `npm run android` / `npm run ios
 O endereço fica em `.env` (copie de `.env.example`):
 
 ```
-EXPO_PUBLIC_API_URL=http://localhost:8080
+EXPO_PUBLIC_API_URL=http://localhost:8085
 ```
 
-`localhost` só funciona no emulador e no `npm run web`. **Em celular
-físico, troque pelo IP da sua máquina na rede** (ex.: `http://192.168.0.12:8080`)
-e rode a API com esse IP acessível. Para descobrir o IP: `ipconfig` no Windows.
+Pode deixar `localhost`: em desenvolvimento o app troca esse host pelo IP do
+computador que está rodando o Metro (função `resolverApiUrl` em `src/api.ts`).
+Isso é necessário porque, dentro do celular, `localhost` apontaria para o
+próprio aparelho. Um endereço que não seja local (homologação, produção, um IP
+fixo) é usado exatamente como está.
+
+Para o celular conseguir falar com a API:
+
+- celular e computador precisam estar **na mesma rede**;
+- a API precisa aceitar conexões externas — ela já escuta em `0.0.0.0:8085`;
+- o firewall do Windows precisa liberar a porta `8085`.
+
+Para conferir rapidamente, abra `http://SEU_IP:8085/usuarios/login` no navegador
+do próprio celular: qualquer resposta da API (inclusive um erro) já prova que a
+rede está liberada.
 
 ## Estrutura
 

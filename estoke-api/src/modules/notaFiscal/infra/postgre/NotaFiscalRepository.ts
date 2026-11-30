@@ -1,10 +1,11 @@
 import type {
-  CreateNotaFiscalDTO,
+  CreateNotaFiscalParams,
   GetNotaFiscalDTO,
   PutNotaFiscalDTO,
   SoftDeleteNotaFiscalDTO,
 } from "../../applications/schemas/NotaFiscalSchemas.js";
 import type { INotaFiscalRepository } from "../../domain/repositories/INotaFiscalRepository.js";
+import type { ArquivoGuardado } from "../../domain/services/IArmazenamentoNotas.js";
 import { postgres } from "../../../../shared/postgre/connection.js";
 import {
   registrarLog,
@@ -64,7 +65,7 @@ function alteracoesDaNota(
 }
 
 export class NotaFiscalRepository implements INotaFiscalRepository {
-  async CreateNotaFiscal(params: CreateNotaFiscalDTO): Promise<void> {
+  async CreateNotaFiscal(params: CreateNotaFiscalParams): Promise<void> {
     const client = await postgres.connect();
 
     try {
@@ -78,9 +79,13 @@ export class NotaFiscalRepository implements INotaFiscalRepository {
             CNPJ,
             VALOR_TOTAL,
             DATA_EMISSAO,
+            ARQUIVO_CHAVE,
+            ARQUIVO_NOME,
+            ARQUIVO_TAMANHO,
+            ARQUIVO_HASH,
             CRIADO_POR,
             CRIADO_EM
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP)
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CURRENT_TIMESTAMP)
           RETURNING ID, ${COLUNAS_RETORNO}`;
 
       const resultado = await client.query<NotaFiscalAtual & { id: number }>(
@@ -93,6 +98,10 @@ export class NotaFiscalRepository implements INotaFiscalRepository {
           params.cnpj,
           params.valorTotal,
           params.dataEmissao,
+          params.arquivo?.chave ?? null,
+          params.arquivo?.nome ?? null,
+          params.arquivo?.tamanho ?? null,
+          params.arquivo?.hash ?? null,
           params.criadoPor,
         ],
       );
@@ -107,7 +116,11 @@ export class NotaFiscalRepository implements INotaFiscalRepository {
         client,
         NOTA_FISCAL_LOG,
         criada.id,
-        alteracoesDaNota(criada),
+        [
+          ...alteracoesDaNota(criada),
+          // fica no histórico que a nota nasceu com o PDF anexado
+          { coluna: "ARQUIVO_CHAVE", novo: params.arquivo?.chave },
+        ],
         params.criadoPor,
       );
 
@@ -121,9 +134,12 @@ export class NotaFiscalRepository implements INotaFiscalRepository {
   }
 
   async GetNotaFiscal(params: GetNotaFiscalDTO): Promise<any> {
+    // A chave do objeto não vai para a listagem: o app só precisa saber se tem
+    // PDF para mostrar o botão. O link vem depois, assinado, em outra rota.
     const sql = `SELECT
                     ID,
                     ${COLUNAS_RETORNO},
+                    (ARQUIVO_CHAVE IS NOT NULL) AS TEM_ARQUIVO,
                     CRIADO_POR,
                     CRIADO_EM,
                     ALTERADO_EM
@@ -135,6 +151,38 @@ export class NotaFiscalRepository implements INotaFiscalRepository {
     const resultado = await postgres.query(sql, [params.tipo ?? null]);
 
     return resultado.rows;
+  }
+
+  async GetArquivoNotaFiscal(
+    idNotaFiscal: number,
+  ): Promise<ArquivoGuardado | null> {
+    const sql = `SELECT
+                    ARQUIVO_CHAVE,
+                    ARQUIVO_NOME,
+                    ARQUIVO_TAMANHO,
+                    ARQUIVO_HASH
+                  FROM NOTA_FISCAL
+                  WHERE ID = $1
+                    AND EXCLUIDO_EM IS NULL
+                    AND ARQUIVO_CHAVE IS NOT NULL`;
+
+    const resultado = await postgres.query<{
+      arquivo_chave: string;
+      arquivo_nome: string | null;
+      arquivo_tamanho: number | null;
+      arquivo_hash: string | null;
+    }>(sql, [idNotaFiscal]);
+
+    const linha = resultado.rows[0];
+
+    if (!linha) return null;
+
+    return {
+      chave: linha.arquivo_chave,
+      nome: linha.arquivo_nome ?? "nota.pdf",
+      tamanho: linha.arquivo_tamanho ?? 0,
+      hash: linha.arquivo_hash ?? "",
+    };
   }
 
   async GetNotaFiscalLog(idNotaFiscal: number): Promise<any> {

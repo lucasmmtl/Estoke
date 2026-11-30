@@ -1,27 +1,32 @@
-import { Pool } from "pg";
+import { Pool, type PoolConfig } from "pg";
 
-const host = process.env.SUPABASE_DB_HOST;
-const database = process.env.SUPABASE_DB_NAME;
-const user = process.env.SUPABASE_DB_USER;
-const password = process.env.SUPABASE_DB_PASSWORD;
-const port = Number(process.env.SUPABASE_DB_PORT ?? "5432");
+const host = process.env.DB_HOST;
+const database = process.env.DB_NAME;
+const user = process.env.DB_USER;
+const password = process.env.DB_PASSWORD;
+const port = Number(process.env.DB_PORT ?? "5432");
+const modoSsl = (process.env.DB_SSL ?? "false").trim().toLowerCase();
 
 if (!host || !database || !user || !password) {
   throw new Error(
-    "Defina SUPABASE_DB_HOST, SUPABASE_DB_NAME, SUPABASE_DB_USER e SUPABASE_DB_PASSWORD no .env.",
+    "Defina DB_HOST, DB_NAME, DB_USER e DB_PASSWORD no .env (veja o .env.example e o docker-compose.yml).",
   );
 }
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  throw new Error("DB_PORT precisa ser uma porta válida entre 1 e 65535.");
+}
+
+if (!["false", "true", "no-verify"].includes(modoSsl)) {
   throw new Error(
-    "SUPABASE_DB_PORT precisa ser uma porta válida entre 1 e 65535.",
+    "DB_SSL aceita apenas: false (padrão, Postgres em Docker), true (TLS com validação do certificado) ou no-verify (TLS sem validar o certificado).",
   );
 }
 
-if (host.endsWith(".pooler.supabase.com") && !user.includes(".")) {
-  throw new Error(
-    "Para o pooler compartilhado do Supabase, SUPABASE_DB_USER deve incluir o project ref (por exemplo: postgres.<project-ref>).",
-  );
+function configurarSsl(): PoolConfig["ssl"] {
+  if (modoSsl === "true") return { rejectUnauthorized: true };
+  if (modoSsl === "no-verify") return { rejectUnauthorized: false };
+  return false;
 }
 
 export const postgres = new Pool({
@@ -30,7 +35,7 @@ export const postgres = new Pool({
   database,
   user,
   password,
-  ssl: { rejectUnauthorized: false },
+  ssl: configurarSsl(),
 });
 
 postgres.on("error", (error) => {

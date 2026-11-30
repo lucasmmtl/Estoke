@@ -11,7 +11,7 @@ import {
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useAuth } from "../src/auth";
 import { api } from "../src/api";
-import { Botao, Campo } from "../src/components/ui";
+import { Botao, Campo, Erro } from "../src/components/ui";
 import { cores, espaco, raio } from "../src/theme";
 
 export default function Login() {
@@ -98,7 +98,7 @@ export default function Login() {
             secureTextEntry
           />
 
-          {erro ? <Text style={e.erro}>{erro}</Text> : null}
+          <Erro texto={erro} />
 
           <Botao
             titulo={criandoConta ? "Criar conta e entrar" : "Entrar"}
@@ -145,12 +145,6 @@ const e = StyleSheet.create({
     backgroundColor: cores.fundo,
     borderRadius: raio.lg,
     padding: espaco.xl,
-  },
-  erro: {
-    fontSize: 13,
-    color: cores.vermelho,
-    marginBottom: espaco.md,
-    textAlign: "center",
   },
   alternar: { marginTop: espaco.lg, alignItems: "center" },
   alternarTexto: { fontSize: 13, color: cores.primaria, fontWeight: "600" },
